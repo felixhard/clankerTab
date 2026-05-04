@@ -48,6 +48,29 @@ To stop the running app:
 make kill
 ```
 
+## 🧳 Clone And Run On Another Mac
+
+1. Authenticate to GitHub on the new machine (`gh auth login`) or ensure your Git credentials are already set up.
+2. Clone the private repo:
+
+```sh
+git clone https://github.com/felixhard/clankerTab.git
+cd clankerTab
+```
+
+3. Build and run:
+
+```sh
+swift build
+make run
+```
+
+Optional app bundle build:
+
+```sh
+make app
+```
+
 ## 📈 How Usage Data Works
 
 ### 🦾 Claude
