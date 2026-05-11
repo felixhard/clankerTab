@@ -4,8 +4,8 @@ import ServiceManagement
 struct SettingsView: View {
     @AppStorage(AppSettings.refreshIntervalKey) private var refreshInterval: Int = AppSettings.refreshIntervalDefault
     @AppStorage(AppSettings.menuBarFormatKey)   private var menuBarFormatRaw: String = AppSettings.menuBarFormatDefault.rawValue
-    @AppStorage(AppSettings.planTierKey)        private var planTierRaw: String = AppSettings.planTierDefault.rawValue
-    @AppStorage(AppSettings.customLimitKey)     private var customLimit: Int = AppSettings.customLimitDefault
+    @AppStorage(AppSettings.claudeVisibleKey)   private var showClaude: Bool = AppSettings.providerVisibleDefault
+    @AppStorage(AppSettings.codexVisibleKey)    private var showCodex: Bool = AppSettings.providerVisibleDefault
 
     @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
 
@@ -22,27 +22,21 @@ struct SettingsView: View {
             }
             Divider()
 
+            section("Providers") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Claude", isOn: providerVisibleBinding(.claude))
+                        .toggleStyle(.checkbox)
+                        .disabled(showClaude && !showCodex)
+                    Toggle("Codex", isOn: providerVisibleBinding(.codex))
+                        .toggleStyle(.checkbox)
+                        .disabled(showCodex && !showClaude)
+                }
+            }
+
             section("Menu Bar") {
                 Picker("Show", selection: $menuBarFormatRaw) {
                     ForEach(MenuBarFormat.allCases) { fmt in
                         Text(fmt.label).tag(fmt.rawValue)
-                    }
-                }
-            }
-
-            section("Plan") {
-                Picker("Tier", selection: $planTierRaw) {
-                    ForEach(PlanTier.allCases) { t in
-                        Text(t.rawValue).tag(t.rawValue)
-                    }
-                }
-                if planTierRaw == PlanTier.custom.rawValue {
-                    HStack {
-                        Text("Messages / 5h limit")
-                        Spacer()
-                        TextField("", value: $customLimit, format: .number)
-                            .frame(width: 80)
-                            .textFieldStyle(.roundedBorder)
                     }
                 }
             }
@@ -84,6 +78,19 @@ struct SettingsView: View {
                 .tracking(0.5)
             content()
                 .pickerStyle(.menu)
+        }
+    }
+
+    private func providerVisibleBinding(_ product: UsageProduct) -> Binding<Bool> {
+        Binding {
+            switch product {
+            case .claude: return showClaude
+            case .codex:  return showCodex
+            }
+        } set: { newValue in
+            AppSettings.setProductVisible(newValue, for: product)
+            showClaude = AppSettings.isProductVisible(.claude)
+            showCodex = AppSettings.isProductVisible(.codex)
         }
     }
 }

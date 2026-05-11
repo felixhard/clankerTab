@@ -3,7 +3,7 @@ import Foundation
 // Per-million-token prices in USD. Anthropic public list pricing (approximate).
 // Cache read ≈ 10% of input. Cache write (5m ephemeral) ≈ 1.25× input.
 // These are estimates for "what this would cost on the API" — actual subscription
-// billing differs. User can override via Settings.
+// billing differs.
 struct ModelPrice: Codable, Hashable {
     var inputPerMillion: Double
     var outputPerMillion: Double

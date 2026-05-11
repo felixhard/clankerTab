@@ -41,12 +41,15 @@ enum AppSettings {
     static let planTierKey        = "planTier"
     static let customLimitKey     = "customMessagesPer5h"
     static let selectedProductKey  = "selectedProduct"
+    static let claudeVisibleKey    = "visibleProvider.claude"
+    static let codexVisibleKey     = "visibleProvider.codex"
 
     static let refreshIntervalDefault: Int = 300
     static let menuBarFormatDefault: MenuBarFormat = .messages5h
     static let planTierDefault: PlanTier = .max20x
     static let customLimitDefault: Int = 200
     static let selectedProductDefault: UsageProduct = .claude
+    static let providerVisibleDefault: Bool = true
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -54,7 +57,9 @@ enum AppSettings {
             menuBarFormatKey: menuBarFormatDefault.rawValue,
             planTierKey: planTierDefault.rawValue,
             customLimitKey: customLimitDefault,
-            selectedProductKey: selectedProductDefault.rawValue
+            selectedProductKey: selectedProductDefault.rawValue,
+            claudeVisibleKey: providerVisibleDefault,
+            codexVisibleKey: providerVisibleDefault
         ])
     }
 
@@ -82,6 +87,32 @@ enum AppSettings {
         }
     }
 
+    static var visibleProducts: [UsageProduct] {
+        let products = rawVisibleProducts()
+        return products.isEmpty ? [selectedProductDefault] : products
+    }
+
+    static func isProductVisible(_ product: UsageProduct) -> Bool {
+        UserDefaults.standard.bool(forKey: visibleKey(for: product))
+    }
+
+    static func setProductVisible(_ isVisible: Bool, for product: UsageProduct) {
+        let currentlyVisible = rawVisibleProducts()
+        if !isVisible, currentlyVisible.count <= 1, currentlyVisible.contains(product) {
+            return
+        }
+
+        UserDefaults.standard.set(isVisible, forKey: visibleKey(for: product))
+
+        let products = rawVisibleProducts()
+        if products.isEmpty {
+            UserDefaults.standard.set(true, forKey: visibleKey(for: selectedProductDefault))
+            selectedProduct = selectedProductDefault
+        } else if !products.contains(selectedProduct) {
+            selectedProduct = products[0]
+        }
+    }
+
     static var messagesPer5hLimit: Int? {
         if planTier == .custom {
             let v = UserDefaults.standard.integer(forKey: customLimitKey)
@@ -96,6 +127,17 @@ enum AppSettings {
             return s * 14
         }
         return planTier.defaultMessagesPerWeek
+    }
+
+    private static func rawVisibleProducts() -> [UsageProduct] {
+        UsageProduct.allCases.filter { isProductVisible($0) }
+    }
+
+    private static func visibleKey(for product: UsageProduct) -> String {
+        switch product {
+        case .claude: return claudeVisibleKey
+        case .codex:  return codexVisibleKey
+        }
     }
 }
 

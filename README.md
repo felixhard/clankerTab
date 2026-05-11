@@ -114,10 +114,10 @@ If Codex stats are missing or stale, run `codex login` or use Codex once, then r
 The settings window lets you configure:
 
 - ⏱️ Refresh interval
-- 🪜 Claude fallback plan tier and custom message limits
+- 👀 Which providers appear in the menu
 - 🚦 Launch at login
 
-Codex usage limits come from Codex/OpenAI data and do not need manual limit configuration.
+Claude and Codex plan labels and usage limits come from their live data when available.
 
 ## 🗒️ Notes
 

@@ -39,12 +39,14 @@ struct HeaderCell: View {
 struct ProductTabsCell: View {
     @Environment(\.menuItemHighlighted) private var highlighted: Bool
     let selected: UsageProduct
+    let products: [UsageProduct]
     let select: (UsageProduct) -> Void
 
     var body: some View {
         HStack(spacing: 4) {
-            tabButton(.claude)
-            tabButton(.codex)
+            ForEach(products) { product in
+                tabButton(product)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

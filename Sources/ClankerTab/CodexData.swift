@@ -229,6 +229,9 @@ enum CodexUsageScanner {
         switch raw.lowercased() {
         case "plus":       return "Plus"
         case "pro":        return "Pro"
+        case "prolite",
+             "pro_lite",
+             "pro-lite":   return "Pro 5x"
         case "business":   return "Business"
         case "enterprise": return "Enterprise"
         case "edu":        return "Edu"

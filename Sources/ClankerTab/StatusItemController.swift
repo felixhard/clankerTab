@@ -83,14 +83,21 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func rebuild(menu: NSMenu) {
         menu.removeAllItems()
-        let selectedProduct = AppSettings.selectedProduct
+        let visibleProducts = AppSettings.visibleProducts
+        var selectedProduct = AppSettings.selectedProduct
+        if !visibleProducts.contains(selectedProduct), let firstVisibleProduct = visibleProducts.first {
+            selectedProduct = firstVisibleProduct
+            AppSettings.selectedProduct = firstVisibleProduct
+        }
         let snap = store.snapshot
         let codexSnap = store.codexSnapshot
 
-        menu.addItem(cardItem(ProductTabsCell(selected: selectedProduct) { [weak self] product in
-            AppSettings.selectedProduct = product
-            self?.rebuild(menu: menu)
-        }))
+        if visibleProducts.count > 1 {
+            menu.addItem(cardItem(ProductTabsCell(selected: selectedProduct, products: visibleProducts) { [weak self] product in
+                AppSettings.selectedProduct = product
+                self?.rebuild(menu: menu)
+            }))
+        }
 
         switch selectedProduct {
         case .claude:
