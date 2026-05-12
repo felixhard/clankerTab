@@ -172,7 +172,6 @@ enum Format {
     }
 
     private static let timeFormatter = makeFormatter("HH:mm")
-    private static let weekdayFormatter = makeFormatter("EEE")
     private static let monthDayFormatter = makeFormatter("MMM d")
 
     /// "Last update at 22:03"
@@ -180,18 +179,13 @@ enum Format {
         "Last update at \(timeFormatter.string(from: d))"
     }
 
-    /// "Resets today, 21:30" / "Resets tomorrow, 03:00" / "Resets Mon, 14:00".
+    /// "Resets today, 21:30" / "Resets tomorrow, 03:00" / "Resets May 18, 14:00".
     static func resetLabel(_ d: Date) -> String {
         let cal = Calendar.current
-        let now = Date()
         let timeStr = timeFormatter.string(from: d)
 
         if cal.isDateInToday(d) { return "Resets today, \(timeStr)" }
         if cal.isDateInTomorrow(d) { return "Resets tomorrow, \(timeStr)" }
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: d)).day ?? 0
-        if days < 7 {
-            return "Resets \(weekdayFormatter.string(from: d)), \(timeStr)"
-        }
         return "Resets \(monthDayFormatter.string(from: d)), \(timeStr)"
     }
 }

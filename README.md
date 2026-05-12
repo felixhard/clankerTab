@@ -9,6 +9,10 @@ It shows a compact menu with separate Claude and Codex tabs:
 
 The app is built as a Swift Package and bundles into a lightweight menu bar app with no Dock icon.
 
+## Summary
+
+ClankerTab keeps Claude and Codex usage visible from the macOS menu bar. It prefers live account data when available, falls back to local usage/session files when needed, and provides quick refresh, provider visibility, and launch-at-login settings. The project builds with Swift Package Manager and can be bundled, installed, and launched with the included `Makefile`.
+
 ## 📋 Requirements
 
 - 💻 macOS 14 or newer
