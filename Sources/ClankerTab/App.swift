@@ -3,6 +3,9 @@ import AppKit
 @main
 struct ClankerTabAppLauncher {
     static func main() {
+        // Retire the app-owned session cache from the old browser integration.
+        let legacyCache = URL.applicationSupportDirectory.appending(path: "ClankerTab/session.txt")
+        _ = unlink(legacyCache.path)
         AppSettings.registerDefaults()
         let app = NSApplication.shared
         let delegate = AppDelegate()

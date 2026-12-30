@@ -112,3 +112,16 @@ func codexUsageRequestUsesAccountIDWhenPresent(accountID: String?) throws {
     #expect(GaugeSelection.weekly.codexWindows(usage).map(\.quota) == [weekly])
     #expect(GaugeSelection.both.codexWindows(usage).map(\.title) == ["Weekly"])
 }
+
+@Test func localEstimatesFollowClaudeSubscription() throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(AppSettings.estimatedSessionLimit(plan: "Pro", defaults: defaults) == 45)
+    #expect(AppSettings.estimatedSessionLimit(plan: "Max (5×)", defaults: defaults) == 225)
+    #expect(AppSettings.estimatedSessionLimit(plan: "Max (20×)", defaults: defaults) == 900)
+    #expect(AppSettings.estimatedSessionLimit(plan: nil, defaults: defaults) == nil)
+    defaults.set(PlanTier.custom.rawValue, forKey: AppSettings.planTierKey)
+    defaults.set(60, forKey: AppSettings.customLimitKey)
+    #expect(AppSettings.estimatedSessionLimit(plan: "Pro", defaults: defaults) == 60)
+}

@@ -175,7 +175,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         // Local fallback
         let used = snap.last5h.userPrompts
-        let limit = AppSettings.messagesPer5hLimit
+        let limit = AppSettings.estimatedSessionLimit(plan: snap.claudePlan)
         let progress = limit.map { Double(used) / Double($0) } ?? 0
         let pct = Int(min(100, max(0, progress * 100)))
         let resetAt = snap.last5h.oldestTimestamp.map { $0.addingTimeInterval(5 * 3600) }
@@ -202,7 +202,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             )
         }
         let used = snap.thisWeek.userPrompts
-        let limit = AppSettings.messagesPerWeekLimit
+        let limit = AppSettings.estimatedSessionLimit(plan: snap.claudePlan).map { $0 * 14 }
         let progress = limit.map { Double(used) / Double($0) } ?? 0
         let pct = Int(min(100, max(0, progress * 100)))
         let resetAt = snap.thisWeek.oldestTimestamp.map { $0.addingTimeInterval(7 * 24 * 3600) }

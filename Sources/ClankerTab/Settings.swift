@@ -84,20 +84,17 @@ enum AppSettings {
         UserDefaults.standard.set(isVisible, forKey: visibleKey(for: product))
     }
 
-    static var messagesPer5hLimit: Int? {
-        if planTier == .custom {
-            let v = UserDefaults.standard.integer(forKey: customLimitKey)
-            return v > 0 ? v : nil
+    static func estimatedSessionLimit(plan: String?, defaults: UserDefaults = .standard) -> Int? {
+        if defaults.string(forKey: planTierKey) == PlanTier.custom.rawValue {
+            let custom = defaults.integer(forKey: customLimitKey)
+            return custom > 0 && custom <= Int.max / 14 ? custom : nil
         }
-        return planTier.defaultMessagesPer5h
-    }
-
-    static var messagesPerWeekLimit: Int? {
-        if planTier == .custom {
-            guard let s = messagesPer5hLimit else { return nil }
-            return s * 14
+        switch plan {
+        case "Pro": return PlanTier.pro.defaultMessagesPer5h
+        case "Max (5×)": return PlanTier.max5x.defaultMessagesPer5h
+        case "Max (20×)": return PlanTier.max20x.defaultMessagesPer5h
+        default: return nil
         }
-        return planTier.defaultMessagesPerWeek
     }
 
     private static func rawVisibleProducts() -> [UsageProduct] {

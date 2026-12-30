@@ -5,6 +5,7 @@ final class UsageStore {
     private(set) var snapshot: UsageSnapshot = .empty
     private(set) var codexSnapshot: CodexUsageSnapshot = .empty
     private var isRefreshing = false
+    private var refreshPending = false
 
     private var timer: Timer?
     private var refreshIntervalSeconds: TimeInterval = 60
@@ -36,10 +37,19 @@ final class UsageStore {
     }
 
     func refresh() async {
-        guard !isRefreshing else { return }
+        guard !isRefreshing else {
+            refreshPending = true
+            return
+        }
         isRefreshing = true
-        defer { isRefreshing = false }
+        repeat {
+            refreshPending = false
+            await refreshOnce()
+        } while refreshPending
+        isRefreshing = false
+    }
 
+    private func refreshOnce() async {
         let now = Date()
 
         if !AppSettings.isProductVisible(.claude) {
