@@ -2,7 +2,7 @@ APP_NAME = ClankerTab
 BUILD_CONFIG = release
 BIN_PATH = $(shell swift build -c $(BUILD_CONFIG) --show-bin-path)
 APP_DIR = build/$(APP_NAME).app
-INSTALL_DIR = $(HOME)/Applications
+INSTALL_DIR = /Applications
 
 .PHONY: all build app install run clean kill
 
@@ -21,6 +21,7 @@ app: build
 	@cp Resources/Info.plist $(APP_DIR)/Contents/Info.plist
 	@if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns $(APP_DIR)/Contents/Resources/; fi
 	@if [ -f Resources/claude.svg ]; then cp Resources/claude.svg $(APP_DIR)/Contents/Resources/; fi
+	@codesign --force --sign - "$(APP_DIR)"
 	@touch $(APP_DIR)
 	@echo "✓ $(APP_DIR)"
 

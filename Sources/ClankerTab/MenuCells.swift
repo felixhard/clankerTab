@@ -10,15 +10,19 @@ struct HeaderCell: View {
     let statusLine: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(MenuHighlightStyle.primary(highlighted))
                 Spacer()
-                Text(planLabel)
-                    .font(.system(size: 13))
-                    .foregroundStyle(MenuHighlightStyle.secondary(highlighted))
+                if !planLabel.isEmpty {
+                    Text(planLabel)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.quaternary, in: Capsule())
+                }
             }
             HStack(spacing: 6) {
                 Text(Format.lastUpdateLabel(lastUpdated))
@@ -31,43 +35,6 @@ struct HeaderCell: View {
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 8)
-    }
-}
-
-// MARK: - Product tabs
-
-struct ProductTabsCell: View {
-    @Environment(\.menuItemHighlighted) private var highlighted: Bool
-    let selected: UsageProduct
-    let products: [UsageProduct]
-    let select: (UsageProduct) -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(products) { product in
-                tabButton(product)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-    }
-
-    private func tabButton(_ product: UsageProduct) -> some View {
-        Button {
-            select(product)
-        } label: {
-            Text(product.title)
-                .font(.system(size: 13, weight: selected == product ? .semibold : .regular))
-                .foregroundStyle(selected == product ? Color.white : MenuHighlightStyle.primary(highlighted))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected == product ? Color.accentColor : Color(nsColor: .separatorColor).opacity(0.35))
-        }
     }
 }
 
@@ -133,22 +100,20 @@ struct QuotaSectionCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(MenuHighlightStyle.primary(highlighted))
-                .padding(.top, 4)
-            QuotaBar(progress: progress)
-                .frame(height: 6)
             HStack(alignment: .firstTextBaseline) {
-                Text(usedLabel)
-                    .font(.system(size: 13))
-                    .foregroundStyle(MenuHighlightStyle.primary(highlighted))
+                Text(title)
+                    .font(.headline)
                 Spacer()
-                if let r = resetLabel {
-                    Text(r)
-                        .font(.system(size: 13))
-                        .foregroundStyle(MenuHighlightStyle.secondary(highlighted))
-                }
+                Text(usedLabel)
+                    .font(.subheadline.weight(.medium))
+                    .monospacedDigit()
+            }
+            QuotaBar(progress: progress)
+                .frame(height: 5)
+            if let resetLabel {
+                Text(resetLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if secondaryLeft != nil || secondaryRight != nil {
                 HStack(alignment: .firstTextBaseline) {
@@ -166,8 +131,10 @@ struct QuotaSectionCell: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 6)
+        .padding(12)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
     }
 }
 
@@ -178,7 +145,7 @@ private struct QuotaBar: View {
 
     /// Saturated blue that reads well on dark menu chrome.
     private static let fillColor = Color(red: 0.30, green: 0.62, blue: 1.00)
-    private static let trackColor = Color.white.opacity(0.10)
+    private static let trackColor = Color.primary.opacity(0.13)
 
     var body: some View {
         GeometryReader { geo in

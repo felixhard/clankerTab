@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import Combine
 
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
@@ -9,7 +8,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let store: UsageStore
     private let statusItem: NSStatusItem
     private let menu: NSMenu
-    private var cancellables = Set<AnyCancellable>()
     private var settingsWC: SettingsWindowController?
     private var isTornDown = false
 
@@ -24,7 +22,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
 
         configureButton()
-        observeStore()
     }
 
     func teardown() {
@@ -54,8 +51,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return img
     }
 
-    private func observeStore() {}
-
     // MARK: - NSMenuDelegate
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -83,35 +78,20 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func rebuild(menu: NSMenu) {
         menu.removeAllItems()
-        let visibleProducts = AppSettings.visibleProducts
-        var selectedProduct = AppSettings.selectedProduct
-        if !visibleProducts.contains(selectedProduct), let firstVisibleProduct = visibleProducts.first {
-            selectedProduct = firstVisibleProduct
-            AppSettings.selectedProduct = firstVisibleProduct
+        for (index, section) in AppSettings.menuSections().enumerated() {
+            if index > 0 { menu.addItem(.separator()) }
+            switch section.product {
+            case .claude:
+                rebuildClaude(menu: menu, snap: store.snapshot, gauges: section.gauges)
+            case .codex:
+                rebuildCodex(menu: menu, snap: store.codexSnapshot, gauges: section.gauges)
+            }
         }
-        let snap = store.snapshot
-        let codexSnap = store.codexSnapshot
-
-        if visibleProducts.count > 1 {
-            menu.addItem(cardItem(ProductTabsCell(selected: selectedProduct, products: visibleProducts) { [weak self] product in
-                AppSettings.selectedProduct = product
-                self?.rebuild(menu: menu)
-            }))
-        }
-
-        switch selectedProduct {
-        case .claude:
-            rebuildClaude(menu: menu, snap: snap)
-        case .codex:
-            rebuildCodex(menu: menu, snap: codexSnap)
-        }
-
         addActionItems(to: menu)
     }
 
-    private func rebuildClaude(menu: NSMenu, snap: UsageSnapshot) {
-        let planLabel = snap.web?.planLabel ?? AppSettings.planTier.shortLabel
-
+    private func rebuildClaude(menu: NSMenu, snap: UsageSnapshot, gauges: GaugeSelection) {
+        let planLabel = snap.claudePlan ?? ""
         // Header
         menu.addItem(cardItem(HeaderCell(
             title: "Claude",
@@ -119,20 +99,27 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             planLabel: planLabel,
             statusLine: snap.webStatus.summary)))
 
-        // Session (5h)
-        menu.addItem(cardItem(sessionCell(snap: snap)))
+        let connected = snap.web != nil
+        guard snap.hasClaudeUsage else { return }
+        if !connected {
+            menu.addItem(cardItem(EmptyStateCell(message: "Estimated from local Claude Code activity")))
+        }
 
-        // Weekly
-        menu.addItem(cardItem(weeklyCell(snap: snap)))
+        let start = menu.items.count
+        if gauges.showsSession, !connected || snap.web?.sessionPercentUsed != nil {
+            menu.addItem(cardItem(sessionCell(snap: snap)))
+        }
 
-        // Designs (only when API exposes it)
-        if let designsCell = designsCell(snap: snap) {
-            menu.addItem(cardItem(designsCell))
+        if gauges.showsWeekly, !connected || snap.web?.weeklyPercentUsed != nil {
+            menu.addItem(cardItem(weeklyCell(snap: snap)))
+        }
+        if menu.items.count == start {
+            menu.addItem(cardItem(EmptyStateCell(message: "Selected limit unavailable.")))
         }
     }
 
-    private func rebuildCodex(menu: NSMenu, snap: CodexUsageSnapshot) {
-        let planLabel = snap.usage?.planLabel ?? "Codex"
+    private func rebuildCodex(menu: NSMenu, snap: CodexUsageSnapshot, gauges: GaugeSelection) {
+        let planLabel = snap.usage?.planLabel ?? ""
 
         menu.addItem(cardItem(HeaderCell(
             title: "Codex",
@@ -140,8 +127,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             planLabel: planLabel,
             statusLine: snap.status.summary)))
 
-        menu.addItem(cardItem(codexSessionCell(snap: snap)))
-        menu.addItem(cardItem(codexWeeklyCell(snap: snap)))
+        let windows = gauges.codexWindows(snap.usage)
+        for window in windows {
+            menu.addItem(cardItem(codexQuotaCell(window.quota, fallback: window.title)))
+        }
+        if windows.isEmpty {
+            let message = snap.usage == nil ? "No usage limits available yet." : "Selected limit unavailable."
+            menu.addItem(cardItem(EmptyStateCell(message: message)))
+        }
     }
 
     private func addActionItems(to menu: NSMenu) {
@@ -172,7 +165,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if let p = snap.web?.sessionPercentUsed {
             let pct = Int(min(100, max(0, p)))
             return QuotaSectionCell(
-                title: "Session",
+                title: "5-hour",
                 progress: p / 100,
                 usedLabel: "\(pct)% used",
                 resetLabel: snap.web?.sessionResetsAt.map { Format.resetLabel($0) },
@@ -187,7 +180,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let pct = Int(min(100, max(0, progress * 100)))
         let resetAt = snap.last5h.oldestTimestamp.map { $0.addingTimeInterval(5 * 3600) }
         return QuotaSectionCell(
-            title: "Session",
+            title: "5-hour",
             progress: progress,
             usedLabel: limit != nil ? "\(pct)% used" : "\(used) messages",
             resetLabel: resetAt.map { Format.resetLabel($0) },
@@ -223,58 +216,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         )
     }
 
-    private func designsCell(snap: UsageSnapshot) -> QuotaSectionCell? {
-        guard let web = snap.web, web.designAvailable else { return nil }
-        let p = web.designPercentUsed ?? 0
-        let pct = Int(min(100, max(0, p)))
-        return QuotaSectionCell(
-            title: "Designs",
-            progress: p / 100,
-            usedLabel: "\(pct)% used",
-            resetLabel: web.designResetsAt.map { Format.resetLabel($0) },
-            secondaryLeft: nil,
-            secondaryRight: nil
-        )
-    }
-
-    private func codexSessionCell(snap: CodexUsageSnapshot) -> QuotaSectionCell {
-        guard let quota = snap.usage?.primary else {
-            return QuotaSectionCell(
-                title: "Session",
-                progress: 0,
-                usedLabel: "No limit snapshot",
-                resetLabel: nil,
-                secondaryLeft: "Run Codex once",
-                secondaryRight: nil
-            )
-        }
-
+    private func codexQuotaCell(_ quota: CodexQuotaData, fallback: String) -> QuotaSectionCell {
         let used = codexUsedPercent(for: quota)
         return QuotaSectionCell(
-            title: codexTitle(for: quota, fallback: "Session"),
-            progress: Double(used) / 100,
-            usedLabel: "\(used)% used",
-            resetLabel: quota.resetsAt.map { Format.resetLabel($0) },
-            secondaryLeft: nil,
-            secondaryRight: nil
-        )
-    }
-
-    private func codexWeeklyCell(snap: CodexUsageSnapshot) -> QuotaSectionCell {
-        guard let quota = snap.usage?.secondary else {
-            return QuotaSectionCell(
-                title: "Weekly",
-                progress: 0,
-                usedLabel: "No limit snapshot",
-                resetLabel: nil,
-                secondaryLeft: "Run Codex once",
-                secondaryRight: nil
-            )
-        }
-
-        let used = codexUsedPercent(for: quota)
-        return QuotaSectionCell(
-            title: codexTitle(for: quota, fallback: "Weekly"),
+            title: codexTitle(for: quota, fallback: fallback),
             progress: Double(used) / 100,
             usedLabel: "\(used)% used",
             resetLabel: quota.resetsAt.map { Format.resetLabel($0) },
@@ -286,7 +231,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private func codexTitle(for quota: CodexQuotaData, fallback: String) -> String {
         switch quota.windowMinutes {
         case 300:
-            return "Session"
+            return "5-hour"
         case 10_080:
             return "Weekly"
         case let minutes? where minutes < 60:
@@ -330,7 +275,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func openSettings(_ sender: Any?) {
         if settingsWC == nil {
-            settingsWC = SettingsWindowController()
+            settingsWC = SettingsWindowController(store: store)
         }
         settingsWC?.show()
     }

@@ -2,47 +2,50 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
+    let store: UsageStore
+    @State private var connection: WebStatus = .notFetched
+    @State private var signingIn = false
+    @State private var signInFailed = false
     @AppStorage(AppSettings.refreshIntervalKey) private var refreshInterval: Int = AppSettings.refreshIntervalDefault
-    @AppStorage(AppSettings.menuBarFormatKey)   private var menuBarFormatRaw: String = AppSettings.menuBarFormatDefault.rawValue
     @AppStorage(AppSettings.claudeVisibleKey)   private var showClaude: Bool = AppSettings.providerVisibleDefault
     @AppStorage(AppSettings.codexVisibleKey)    private var showCodex: Bool = AppSettings.providerVisibleDefault
 
+    @AppStorage(AppSettings.claudeGaugesKey) private var claudeGauges: GaugeSelection = .both
+    @AppStorage(AppSettings.codexGaugesKey) private var codexGauges: GaugeSelection = .both
+
     @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
 
-    var onClose: () -> Void
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Settings")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
-            }
-            Divider()
-
-            section("Providers") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Claude", isOn: providerVisibleBinding(.claude))
-                        .toggleStyle(.checkbox)
-                        .disabled(showClaude && !showCodex)
-                    Toggle("Codex", isOn: providerVisibleBinding(.codex))
-                        .toggleStyle(.checkbox)
-                        .disabled(showCodex && !showClaude)
-                }
-            }
-
-            section("Menu Bar") {
-                Picker("Show", selection: $menuBarFormatRaw) {
-                    ForEach(MenuBarFormat.allCases) { fmt in
-                        Text(fmt.label).tag(fmt.rawValue)
+        Form {
+            Section("Accounts") {
+                LabeledContent("Claude Code") {
+                    if signingIn {
+                        Text("Signing in…").foregroundStyle(.secondary)
+                    } else {
+                        switch connection {
+                        case .notFetched:
+                            ProgressView().controlSize(.small)
+                        case .unauthorized:
+                            Button("Sign in") { signIn() }
+                        case .missingCLI:
+                            Link("Install", destination: URL(string: "https://code.claude.com/docs/en/setup")!)
+                        case .error:
+                            Button("Retry") { Task { await checkConnection() } }
+                        case .ok, .waiting:
+                            Label("Connected", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
 
-            section("Refresh") {
-                Picker("Interval", selection: $refreshInterval) {
+            Section("Usage gauges") {
+                providerRow(.claude, gauges: $claudeGauges)
+                providerRow(.codex, gauges: $codexGauges)
+            }
+
+            Section("Menu bar") {
+                Picker("Refresh interval", selection: $refreshInterval) {
                     Text("30 seconds").tag(30)
                     Text("1 minute").tag(60)
                     Text("2 minutes").tag(120)
@@ -51,7 +54,7 @@ struct SettingsView: View {
                 }
             }
 
-            section("Startup") {
+            Section("Startup") {
                 Toggle("Launch at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, newValue in
                         do {
@@ -63,21 +66,58 @@ struct SettingsView: View {
                     }
             }
 
-            Spacer(minLength: 0)
         }
-        .padding(14)
-        .frame(width: 360, height: 380)
+        .formStyle(.grouped)
+        .toggleStyle(.switch)
+        .frame(width: 440, height: 414)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            guard !signingIn else { return }
+            Task { await checkConnection() }
+        }
+        .task { await checkConnection() }
+        .alert("Claude sign-in didn’t finish", isPresented: $signInFailed) {
+            Button("OK") {}
+        } message: {
+            Text("Try again or run claude auth login in Terminal.")
+        }
     }
 
-    @ViewBuilder
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased())
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .tracking(0.5)
-            content()
-                .pickerStyle(.menu)
+    private func checkConnection() async {
+        connection = await ClaudeSession.fetchUsage().status
+    }
+
+    private func signIn() {
+        guard let cli = ClaudeSession.executable else { connection = .missingCLI; return }
+        signingIn = true
+        Task {
+            defer { signingIn = false }
+            do {
+                _ = try await ClaudeSession.run(cli, login: true)
+            } catch {
+                signInFailed = true
+            }
+            await checkConnection()
+            await store.refresh()
+        }
+    }
+
+    private func providerRow(_ product: UsageProduct, gauges: Binding<GaugeSelection>) -> some View {
+        let visible = providerVisibleBinding(product)
+        return HStack(spacing: 14) {
+            Text(product.title)
+            Spacer()
+            Picker("\(product.title) limits", selection: gauges) {
+                Text("5-hour").tag(GaugeSelection.session)
+                Text("Weekly").tag(GaugeSelection.weekly)
+                Text("Both").tag(GaugeSelection.both)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 212)
+            .disabled(!visible.wrappedValue)
+            Toggle("Show \(product.title)", isOn: visible)
+                .labelsHidden()
+                .disabled(visible.wrappedValue && !(showClaude && showCodex))
         }
     }
 
@@ -91,6 +131,7 @@ struct SettingsView: View {
             AppSettings.setProductVisible(newValue, for: product)
             showClaude = AppSettings.isProductVisible(.claude)
             showCodex = AppSettings.isProductVisible(.codex)
+            if newValue { Task { await store.refresh() } }
         }
     }
 }

@@ -43,14 +43,7 @@ enum CodexUsageAPI {
     private static let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
 
     static func fetchUsage() async throws -> CodexUsageData {
-        let token = try accessToken()
-        var request = URLRequest(url: usageURL)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 6
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("ClankerTab/0.1", forHTTPHeaderField: "User-Agent")
-
+        let request = try usageRequest(authFile: CodexData.authURL)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw CodexUsageAPIError.parseFailed
@@ -68,15 +61,22 @@ enum CodexUsageAPI {
         }
     }
 
-    private static func accessToken() throws -> String {
-        guard let data = try? Data(contentsOf: CodexData.authURL),
+    static func usageRequest(authFile: URL) throws -> URLRequest {
+        guard let data = try? Data(contentsOf: authFile),
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let tokens = json["tokens"] as? [String: Any],
               let token = tokens["access_token"] as? String,
               !token.isEmpty else {
             throw CodexUsageAPIError.noAuth
         }
-        return token
+        var request = URLRequest(url: usageURL, timeoutInterval: 6)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("ClankerTab/0.1", forHTTPHeaderField: "User-Agent")
+        if let accountID = tokens["account_id"] as? String, !accountID.isEmpty {
+            request.setValue(accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
+        }
+        return request
     }
 
     private static func parseUsage(_ json: [String: Any]) throws -> CodexUsageData {
@@ -226,12 +226,14 @@ enum CodexUsageScanner {
 
     static func prettyPlan(_ raw: String?) -> String? {
         guard let raw, !raw.isEmpty else { return nil }
-        switch raw.lowercased() {
+        let identifier = raw.lowercased().filter { $0.isLetter || $0.isNumber }
+        switch identifier {
         case "plus":       return "Plus"
         case "pro":        return "Pro"
-        case "prolite",
-             "pro_lite",
-             "pro-lite":   return "Pro 5x"
+        case "prolite", "pro5x", "pro100": return "Pro 100"
+        case "pro20x", "pro200": return "Pro 200"
+        case "pro500": return "Pro 500"
+        case "team": return "Business"
         case "business":   return "Business"
         case "enterprise": return "Enterprise"
         case "edu":        return "Edu"

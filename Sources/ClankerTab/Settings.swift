@@ -15,49 +15,39 @@ enum UsageProduct: String, CaseIterable, Identifiable {
     }
 }
 
-enum MenuBarFormat: String, CaseIterable, Identifiable {
-    case messages5h
-    case tokens5h
-    case cost5h
-    case costToday
-    case messagesToday
+enum GaugeSelection: String {
+    case session, weekly, both
 
-    var id: String { rawValue }
+    var showsSession: Bool { self != .weekly }
+    var showsWeekly: Bool { self != .session }
 
-    var label: String {
-        switch self {
-        case .messages5h:    return "Messages · 5h"
-        case .tokens5h:      return "Tokens · 5h"
-        case .cost5h:        return "Cost · 5h"
-        case .costToday:     return "Cost · today"
-        case .messagesToday: return "Messages · today"
-        }
+    func codexWindows(_ usage: CodexUsageData?) -> [(title: String, quota: CodexQuotaData)] {
+        var result: [(String, CodexQuotaData)] = []
+        if showsSession, let quota = usage?.primary { result.append(("5-hour", quota)) }
+        if showsWeekly, let quota = usage?.secondary { result.append(("Weekly", quota)) }
+        return result
     }
 }
 
 enum AppSettings {
     static let refreshIntervalKey = "refreshIntervalSeconds"
-    static let menuBarFormatKey   = "menuBarFormat"
     static let planTierKey        = "planTier"
     static let customLimitKey     = "customMessagesPer5h"
-    static let selectedProductKey  = "selectedProduct"
+    static let claudeGaugesKey = "gauges.claude"
+    static let codexGaugesKey = "gauges.codex"
     static let claudeVisibleKey    = "visibleProvider.claude"
     static let codexVisibleKey     = "visibleProvider.codex"
 
     static let refreshIntervalDefault: Int = 300
-    static let menuBarFormatDefault: MenuBarFormat = .messages5h
     static let planTierDefault: PlanTier = .max20x
     static let customLimitDefault: Int = 200
-    static let selectedProductDefault: UsageProduct = .claude
     static let providerVisibleDefault: Bool = true
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             refreshIntervalKey: refreshIntervalDefault,
-            menuBarFormatKey: menuBarFormatDefault.rawValue,
             planTierKey: planTierDefault.rawValue,
             customLimitKey: customLimitDefault,
-            selectedProductKey: selectedProductDefault.rawValue,
             claudeVisibleKey: providerVisibleDefault,
             codexVisibleKey: providerVisibleDefault
         ])
@@ -67,29 +57,18 @@ enum AppSettings {
         UserDefaults.standard.integer(forKey: refreshIntervalKey)
     }
 
-    static var menuBarFormat: MenuBarFormat {
-        let raw = UserDefaults.standard.string(forKey: menuBarFormatKey) ?? menuBarFormatDefault.rawValue
-        return MenuBarFormat(rawValue: raw) ?? menuBarFormatDefault
-    }
-
     static var planTier: PlanTier {
         let raw = UserDefaults.standard.string(forKey: planTierKey) ?? planTierDefault.rawValue
         return PlanTier(rawValue: raw) ?? planTierDefault
     }
 
-    static var selectedProduct: UsageProduct {
-        get {
-            let raw = UserDefaults.standard.string(forKey: selectedProductKey) ?? selectedProductDefault.rawValue
-            return UsageProduct(rawValue: raw) ?? selectedProductDefault
+    static func menuSections(_ defaults: UserDefaults = .standard) -> [(product: UsageProduct, gauges: GaugeSelection)] {
+        let visible = UsageProduct.allCases.filter { defaults.object(forKey: visibleKey(for: $0)) as? Bool ?? providerVisibleDefault }
+        return (visible.isEmpty ? [.claude] : visible).map { product in
+            let key = product == .claude ? claudeGaugesKey : codexGaugesKey
+            let selection = defaults.string(forKey: key).flatMap(GaugeSelection.init) ?? .both
+            return (product, selection)
         }
-        set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: selectedProductKey)
-        }
-    }
-
-    static var visibleProducts: [UsageProduct] {
-        let products = rawVisibleProducts()
-        return products.isEmpty ? [selectedProductDefault] : products
     }
 
     static func isProductVisible(_ product: UsageProduct) -> Bool {
@@ -103,14 +82,6 @@ enum AppSettings {
         }
 
         UserDefaults.standard.set(isVisible, forKey: visibleKey(for: product))
-
-        let products = rawVisibleProducts()
-        if products.isEmpty {
-            UserDefaults.standard.set(true, forKey: visibleKey(for: selectedProductDefault))
-            selectedProduct = selectedProductDefault
-        } else if !products.contains(selectedProduct) {
-            selectedProduct = products[0]
-        }
     }
 
     static var messagesPer5hLimit: Int? {
@@ -176,7 +147,10 @@ enum Format {
 
     /// "Last update at 22:03"
     static func lastUpdateLabel(_ d: Date) -> String {
-        "Last update at \(timeFormatter.string(from: d))"
+        if !Calendar.current.isDateInToday(d) {
+            return "Updated " + d.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        }
+        return "Last update at \(timeFormatter.string(from: d))"
     }
 
     /// "Resets today, 21:30" / "Resets tomorrow, 03:00" / "Resets May 18, 14:00".

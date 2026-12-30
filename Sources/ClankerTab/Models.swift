@@ -100,7 +100,12 @@ struct UsageSnapshot {
     var lastUpdated: Date = .distantPast
     var loadError: String?
     var web: WebUsageData?
+    var claudePlan: String?
     var webStatus: WebStatus = .notFetched
+
+    var hasClaudeUsage: Bool {
+        web != nil || last5h.userPrompts > 0 || thisWeek.userPrompts > 0
+    }
 
     static let empty = UsageSnapshot()
 }
@@ -146,18 +151,17 @@ enum CodexStatus: Equatable {
 
 enum WebStatus: Equatable {
     case notFetched
-    case ok(sourceBrowser: String)
-    case unauthorized
-    case noCookie
+    case ok, missingCLI, unauthorized, waiting
     case error(String)
 
     var summary: String {
         switch self {
-        case .notFetched:           return "Not fetched"
-        case .ok(let b):            return "Live · \(b)"
-        case .unauthorized:         return "Log in to claude.ai"
-        case .noCookie:             return "No browser cookie"
-        case .error(let m):         return m
+        case .notFetched: return "Checking Claude Code…"
+        case .ok: return "Claude Code"
+        case .missingCLI: return "Claude Code not found"
+        case .unauthorized: return "Sign in via Settings"
+        case .waiting: return "Waiting for usage data"
+        case .error(let message): return message
         }
     }
 }
@@ -167,11 +171,6 @@ struct WebUsageData {
     var sessionResetsAt: Date?
     var weeklyPercentUsed: Double?
     var weeklyResetsAt: Date?
-    var designPercentUsed: Double?
-    var designResetsAt: Date?
-    var designAvailable: Bool = false
-    var planLabel: String?
-    var sourceBrowser: String?
     var fetchedAt: Date
 }
 

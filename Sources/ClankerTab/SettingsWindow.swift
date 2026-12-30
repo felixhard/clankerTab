@@ -4,6 +4,9 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
+    private let store: UsageStore
+
+    init(store: UsageStore) { self.store = store }
 
     func show() {
         if let w = window {
@@ -20,9 +23,9 @@ final class SettingsWindowController {
         )
         w.title = "ClankerTab Settings"
         w.isReleasedWhenClosed = false
-        w.center()
-        let host = NSHostingController(rootView: SettingsView(onClose: { [weak w] in w?.performClose(nil) }))
+        let host = NSHostingController(rootView: SettingsView(store: store))
         w.contentViewController = host
+        w.center()
         window = w
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

@@ -6,7 +6,10 @@ enum ClaudeData {
     }
 
     static var claudeDir: URL {
-        homeDir.appendingPathComponent(".claude")
+        if let path = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], path.hasPrefix("/") {
+            return URL(fileURLWithPath: path)
+        }
+        return homeDir.appendingPathComponent(".claude")
     }
 
     static var projectsDir: URL {
@@ -26,20 +29,9 @@ enum StatsCacheReader {
 }
 
 enum JSONLScanner {
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private static let isoFormatterNoFrac: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
     static func parseTimestamp(_ s: String) -> Date? {
-        isoFormatter.date(from: s) ?? isoFormatterNoFrac.date(from: s)
+        (try? Date(s, strategy: .iso8601.time(includingFractionalSeconds: true)))
+            ?? (try? Date(s, strategy: .iso8601))
     }
 
     /// Scan JSONL session files in ~/.claude/projects/, returning assistant API
