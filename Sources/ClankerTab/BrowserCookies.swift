@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Security
 import CommonCrypto
 
@@ -23,6 +23,7 @@ enum BrowserCookieError: Error, LocalizedError {
 }
 
 struct ChromiumBrowser {
+    let bundleID: String
     let displayName: String
     /// Subdir under ~/Library/Application Support/
     let appSupportDir: String
@@ -32,44 +33,28 @@ struct ChromiumBrowser {
 
 enum BrowserCookies {
     static let supported: [ChromiumBrowser] = [
-        ChromiumBrowser(displayName: "Helium",
+        ChromiumBrowser(bundleID: "net.imput.helium", displayName: "Helium",
                         appSupportDir: "net.imput.helium",
                         keychainService: "Helium Storage Key"),
-        ChromiumBrowser(displayName: "Google Chrome",
+        ChromiumBrowser(bundleID: "com.google.Chrome", displayName: "Google Chrome",
                         appSupportDir: "Google/Chrome",
                         keychainService: "Chrome Safe Storage"),
-        ChromiumBrowser(displayName: "Brave",
+        ChromiumBrowser(bundleID: "com.brave.Browser", displayName: "Brave",
                         appSupportDir: "BraveSoftware/Brave-Browser",
                         keychainService: "Brave Safe Storage"),
-        ChromiumBrowser(displayName: "Arc",
+        ChromiumBrowser(bundleID: "company.thebrowser.Browser", displayName: "Arc",
                         appSupportDir: "Arc/User Data",
                         keychainService: "Arc Safe Storage"),
-        ChromiumBrowser(displayName: "Microsoft Edge",
+        ChromiumBrowser(bundleID: "com.microsoft.edgemac", displayName: "Microsoft Edge",
                         appSupportDir: "Microsoft Edge",
                         keychainService: "Microsoft Edge Safe Storage"),
     ]
 
-    /// Try each *installed* supported browser in order. Returns the cookie value
-    /// and the browser that supplied it. Surfaces the most-specific error.
-    static func sessionKey(host: String = "claude.ai", name: String = "sessionKey") throws
-        -> (value: String, sourceBrowser: String)
-    {
-        let installed = supported.filter { browser in
-            FileManager.default.fileExists(atPath: cookieDBPath(for: browser).path)
-        }
-        guard !installed.isEmpty else { throw BrowserCookieError.cookieDBNotFound }
-
-        var firstError: Error?
-        for browser in installed {
-            do {
-                let v = try sessionCookie(host: host, name: name, browser: browser)
-                return (v, browser.displayName)
-            } catch {
-                CTLog.write("BrowserCookies[\(browser.displayName)] error: \(error)")
-                if firstError == nil { firstError = error }
-            }
-        }
-        throw firstError ?? BrowserCookieError.noSessionCookie
+    static var defaultBrowser: ChromiumBrowser? {
+        guard let url = URL(string: "https://claude.ai"),
+              let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+              let identifier = Bundle(url: app)?.bundleIdentifier else { return nil }
+        return supported.first { $0.bundleID == identifier }
     }
 
     private static func cookieDBPath(for browser: ChromiumBrowser) -> URL {
@@ -80,6 +65,9 @@ enum BrowserCookies {
     }
 
     static func sessionCookie(host: String, name: String, browser: ChromiumBrowser) throws -> String {
+        guard FileManager.default.fileExists(atPath: cookieDBPath(for: browser).path) else {
+            throw BrowserCookieError.cookieDBNotFound
+        }
         let password = try keychainPassword(service: browser.keychainService)
         CTLog.write("BrowserCookies[\(browser.displayName)] keychain ok, len=\(password.count)")
         let dbURL = cookieDBPath(for: browser)
